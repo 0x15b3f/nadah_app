@@ -1,0 +1,276 @@
+// ===== FILE: app/Models/User.php =====
+<?php
+
+namespace App\Models;
+
+// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Laravel\Sanctum\HasApiTokens;
+
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasApiTokens, HasFactory, Notifiable;
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'name',
+        'email',
+        'phone',
+        'password',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'ad_free_until' => 'datetime',
+        ];
+    }
+
+    public function vehicles(): HasMany
+    {
+        return $this->hasMany(Vehicle::class);
+    }
+
+    public function notificationPrefs(): HasOne
+    {
+        return $this->hasOne(NotificationPref::class);
+    }
+
+    public function emergencyContacts(): HasMany
+    {
+        return $this->hasMany(EmergencyContact::class);
+    }
+
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
+
+    public function stickerOrders(): HasMany
+    {
+        return $this->hasMany(StickerOrder::class);
+    }
+}
+
+// ===== FILE: app/Models/VehicleType.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class VehicleType extends Model
+{
+    protected $guarded = [];
+
+    public function vehicles(): HasMany
+    {
+        return $this->hasMany(Vehicle::class);
+    }
+
+    public function reasons(): BelongsToMany
+    {
+        return $this->belongsToMany(Reason::class, 'reason_vehicle_type');
+    }
+
+    public function partners(): BelongsToMany
+    {
+        return $this->belongsToMany(Partner::class, 'partner_vehicle_types');
+    }
+}
+
+// ===== FILE: app/Models/Reason.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Reason extends Model
+{
+    protected $guarded = [];
+
+    public function vehicleTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(VehicleType::class, 'reason_vehicle_type');
+    }
+
+    public function alerts(): HasMany
+    {
+        return $this->hasMany(Alert::class);
+    }
+}
+
+// ===== FILE: app/Models/Vehicle.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Vehicle extends Model
+{
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'parked_at' => 'datetime',
+            'show_plate_prefix' => 'boolean',
+            'show_model' => 'boolean',
+            'active' => 'boolean',
+            'year' => 'integer',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function type(): BelongsTo
+    {
+        return $this->belongsTo(VehicleType::class, 'vehicle_type_id');
+    }
+
+    public function stickers(): HasMany
+    {
+        return $this->hasMany(Sticker::class);
+    }
+}
+
+// ===== FILE: app/Models/Sticker.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Sticker extends Model
+{
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'activated_at' => 'datetime',
+        ];
+    }
+
+    public function vehicle(): BelongsTo
+    {
+        return $this->belongsTo(Vehicle::class);
+    }
+
+    public function alerts(): HasMany
+    {
+        return $this->hasMany(Alert::class);
+    }
+
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(SponsorCampaign::class, 'sponsor_campaign_id');
+    }
+}
+
+// ===== FILE: app/Models/Alert.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Alert extends Model
+{
+    protected $guarded = [];
+
+    protected $hidden = ['visitor_token_hash', 'visitor_whatsapp_enc', 'scanner_ip_hash', 'device_hash'];
+
+    protected function casts(): array
+    {
+        return [
+            'vehicle_snapshot' => 'array',
+            'escalate_at' => 'datetime',
+            'acknowledged_at' => 'datetime',
+            'visitor_opt_in_at' => 'datetime',
+            'whatsapp_window_until' => 'datetime',
+            'visitor_whatsapp_enc' => 'encrypted',
+        ];
+    }
+
+    public function sticker(): BelongsTo
+    {
+        return $this->belongsTo(Sticker::class);
+    }
+
+    public function reason(): BelongsTo
+    {
+        return $this->belongsTo(Reason::class);
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(AlertMessage::class, 'alert_id', 'id');
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(AlertDelivery::class);
+    }
+}
+
+// ===== FILE: app/Models/AlertMessage.php =====
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class AlertMessage extends Model
+{
+    protected $guarded = [];
+
+    public function alert(): BelongsTo
+    {
+        return $this->belongsTo(Alert::class);
+    }
+}
+
